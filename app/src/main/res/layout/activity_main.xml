@@ -1,0 +1,530 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="#090A0D">
+
+    <!-- CapCut Top Bar: X | 1080P | Key | Export -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingHorizontal="12dp"
+        android:background="#0D0F14">
+
+        <TextView
+            android:id="@+id/btnCloseProject"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:text="✕"
+            android:textColor="#FFFFFF"
+            android:textSize="17sp"
+            android:gravity="center" />
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="M • STUDIO PRO"
+            android:textColor="#FFFFFF"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            android:paddingStart="6dp" />
+
+        <TextView
+            android:id="@+id/btnResolutionTag"
+            android:layout_width="wrap_content"
+            android:layout_height="28dp"
+            android:text="1080P ▾"
+            android:textColor="#ECEFF1"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:gravity="center"
+            android:paddingHorizontal="10dp"
+            android:background="#1B1F2B"
+            android:layout_marginEnd="6dp" />
+
+        <TextView
+            android:id="@+id/btnApiKey"
+            android:layout_width="wrap_content"
+            android:layout_height="28dp"
+            android:text="🔑 Key"
+            android:textColor="#FFD54F"
+            android:textSize="11sp"
+            android:gravity="center"
+            android:paddingHorizontal="8dp"
+            android:background="#1B1F2B"
+            android:layout_marginEnd="8dp" />
+
+        <Button
+            android:id="@+id/btnExport"
+            android:layout_width="76dp"
+            android:layout_height="32dp"
+            android:text="Export"
+            android:textAllCaps="false"
+            android:textColor="#090A0D"
+            android:textStyle="bold"
+            android:textSize="12sp"
+            android:padding="0dp"
+            android:backgroundTint="#00E5FF" />
+    </LinearLayout>
+
+    <!-- Video Preview Stage -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:background="#000000">
+
+        <VideoView
+            android:id="@+id/videoView"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:layout_gravity="center" />
+
+        <!-- CapCut Style "+ New project" Card -->
+        <LinearLayout
+            android:id="@+id/emptyPlaceholder"
+            android:layout_width="230dp"
+            android:layout_height="115dp"
+            android:layout_gravity="center"
+            android:orientation="vertical"
+            android:gravity="center"
+            android:background="#142329">
+
+            <TextView
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:text="+"
+                android:textColor="#090A0D"
+                android:textSize="22sp"
+                android:textStyle="bold"
+                android:gravity="center"
+                android:background="#00E5FF" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="New project"
+                android:textColor="#FFFFFF"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                android:layout_marginTop="8dp" />
+        </LinearLayout>
+
+        <!-- Processing / Exporting Overlay -->
+        <LinearLayout
+            android:id="@+id/processingOverlay"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical"
+            android:gravity="center"
+            android:background="#E6090A0D"
+            android:visibility="gone">
+
+            <ProgressBar
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:indeterminateTint="#00E5FF" />
+
+            <TextView
+                android:id="@+id/tvStatusOverlay"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Gemini AI Directing..."
+                android:textColor="#FFFFFF"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                android:gravity="center"
+                android:paddingHorizontal="24dp"
+                android:layout_marginTop="12dp" />
+        </LinearLayout>
+    </FrameLayout>
+
+    <!-- Transport Controls: Time | Play | Fullscreen -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="36dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingHorizontal="14dp"
+        android:background="#0D0F14">
+
+        <TextView
+            android:id="@+id/tvTimeDisplay"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="00:00 / 00:00"
+            android:textColor="#90A4AE"
+            android:textSize="11sp"
+            android:fontFamily="monospace" />
+
+        <ImageButton
+            android:id="@+id/btnPlayPause"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:src="@android:drawable/ic_media_play"
+            android:tint="#FFFFFF"
+            android:background="@android:color/transparent" />
+
+        <TextView
+            android:id="@+id/btnChangeVideo"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="+ Replace Clip"
+            android:textColor="#00E5FF"
+            android:textSize="11sp"
+            android:gravity="end" />
+    </LinearLayout>
+
+    <!-- Multi-Track Timeline Area with Center White Playhead -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="155dp"
+        android:background="#11131A">
+
+        <HorizontalScrollView
+            android:id="@+id/timelineScroll"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:orientation="vertical"
+                android:paddingVertical="8dp"
+                android:paddingHorizontal="165dp">
+
+                <!-- Track 1: Main Video Clips + Transition Boxes -->
+                <LinearLayout
+                    android:id="@+id/timelineTrackContainer"
+                    android:layout_width="wrap_content"
+                    android:layout_height="58dp"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical">
+
+                    <TextView
+                        android:id="@+id/tvTimelineEmpty"
+                        android:layout_width="220dp"
+                        android:layout_height="50dp"
+                        android:text="Tap 'New project' to load video"
+                        android:textColor="#607D8B"
+                        android:textSize="11sp"
+                        android:gravity="center"
+                        android:background="#1A1E29" />
+                </LinearLayout>
+
+                <!-- Track 2: CapCut Style "+ Add audio" Bar -->
+                <LinearLayout
+                    android:id="@+id/btnSelectMusic"
+                    android:layout_width="match_parent"
+                    android:layout_height="26dp"
+                    android:layout_marginTop="6dp"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:paddingHorizontal="10dp"
+                    android:background="#172636">
+
+                    <TextView
+                        android:id="@+id/tvMusicTrack"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="🎵 + Add audio (Phonk / Song)"
+                        android:textColor="#4FC3F7"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <!-- Track 3: SFX Vault Active Strip -->
+                <LinearLayout
+                    android:id="@+id/btnOpenVaultStrip"
+                    android:layout_width="match_parent"
+                    android:layout_height="26dp"
+                    android:layout_marginTop="5dp"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:paddingHorizontal="10dp"
+                    android:background="#231930">
+
+                    <TextView
+                        android:id="@+id/tvVaultStatus"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="📦 SFX गोदाम (Vault): Tap to store SFX"
+                        android:textColor="#CE93D8"
+                        android:textSize="11sp" />
+                </LinearLayout>
+            </LinearLayout>
+        </HorizontalScrollView>
+
+        <!-- Center White Playhead Line -->
+        <View
+            android:layout_width="2dp"
+            android:layout_height="match_parent"
+            android:layout_gravity="center_horizontal"
+            android:background="#FFFFFF" />
+    </FrameLayout>
+
+    <!-- Clip Touch Inspector (Appears when tapping any timeline clip) -->
+    <LinearLayout
+        android:id="@+id/clipInspectorBar"
+        android:layout_width="match_parent"
+        android:layout_height="40dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingHorizontal="8dp"
+        android:background="#1A202E"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/tvSelectedClipLabel"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Clip #1"
+            android:textColor="#00E5FF"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/btnClipFx"
+            android:layout_width="wrap_content"
+            android:layout_height="28dp"
+            android:text="FX: NONE"
+            android:textColor="#FFFFFF"
+            android:textSize="10sp"
+            android:gravity="center"
+            android:paddingHorizontal="8dp"
+            android:background="#283147"
+            android:layout_marginEnd="4dp" />
+
+        <TextView
+            android:id="@+id/btnClipSpeed"
+            android:layout_width="wrap_content"
+            android:layout_height="28dp"
+            android:text="1.0x"
+            android:textColor="#80CBC4"
+            android:textSize="10sp"
+            android:gravity="center"
+            android:paddingHorizontal="8dp"
+            android:background="#283147"
+            android:layout_marginEnd="4dp" />
+
+        <TextView
+            android:id="@+id/btnClipVaultSfx"
+            android:layout_width="wrap_content"
+            android:layout_height="28dp"
+            android:text="📦 SFX"
+            android:textColor="#FFD54F"
+            android:textSize="10sp"
+            android:gravity="center"
+            android:paddingHorizontal="8dp"
+            android:background="#283147"
+            android:layout_marginEnd="4dp" />
+
+        <TextView
+            android:id="@+id/btnClipDelete"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:text="🗑️"
+            android:textSize="12sp"
+            android:gravity="center"
+            android:background="#451A22" />
+    </LinearLayout>
+
+    <!-- Gemini AI Director Sheet (Opens when tapping "AI Edit" in dock) -->
+    <LinearLayout
+        android:id="@+id/geminiAiPanel"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="10dp"
+        android:background="#141824"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginBottom="6dp">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="✨ Gemini AI Director (Voice + Vision + SFX Vault)"
+                android:textColor="#00E5FF"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvAttachedRefBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="No Ref"
+                android:textColor="#FFD54F"
+                android:textSize="10sp"
+                android:layout_marginEnd="10dp" />
+
+            <TextView
+                android:id="@+id/btnCloseAiPanel"
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:text="✕"
+                android:textColor="#90A4AE"
+                android:gravity="center" />
+        </LinearLayout>
+
+        <!-- Chat Input Row: [+] Attach | Prompt Text | [Mic] | [Send] -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:background="#1E2436"
+            android:paddingHorizontal="6dp">
+
+            <TextView
+                android:id="@+id/btnAttachMedia"
+                android:layout_width="34dp"
+                android:layout_height="34dp"
+                android:text="+"
+                android:textColor="#FFFFFF"
+                android:textSize="20sp"
+                android:textStyle="bold"
+                android:gravity="center"
+                android:background="#2B334B" />
+
+            <EditText
+                android:id="@+id/etAiPrompt"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:hint="बोलो या लिखो (e.g. Beat pe shake + vault se punch lagao)..."
+                android:textColor="#FFFFFF"
+                android:textColorHint="#78909C"
+                android:textSize="12sp"
+                android:singleLine="true"
+                android:background="@android:color/transparent"
+                android:paddingHorizontal="8dp" />
+
+            <TextView
+                android:id="@+id/btnVoiceMic"
+                android:layout_width="34dp"
+                android:layout_height="34dp"
+                android:text="🎤"
+                android:textSize="16sp"
+                android:gravity="center"
+                android:background="#2B334B"
+                android:layout_marginEnd="6dp" />
+
+            <TextView
+                android:id="@+id/btnSendToGemini"
+                android:layout_width="36dp"
+                android:layout_height="34dp"
+                android:text="➤"
+                android:textColor="#090A0D"
+                android:textSize="16sp"
+                android:textStyle="bold"
+                android:gravity="center"
+                android:background="#00E5FF" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Bottom CapCut Icon Toolbar Dock -->
+    <HorizontalScrollView
+        android:layout_width="match_parent"
+        android:layout_height="56dp"
+        android:scrollbars="none"
+        android:background="#090A0D">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:paddingHorizontal="6dp">
+
+            <TextView
+                android:id="@+id/dockSplit"
+                android:layout_width="64dp"
+                android:layout_height="match_parent"
+                android:text="✂️\nSplit"
+                android:textColor="#ECEFF1"
+                android:textSize="10sp"
+                android:gravity="center" />
+
+            <TextView
+                android:id="@+id/dockAudio"
+                android:layout_width="64dp"
+                android:layout_height="match_parent"
+                android:text="🎵\nAudio"
+                android:textColor="#ECEFF1"
+                android:textSize="10sp"
+                android:gravity="center" />
+
+            <TextView
+                android:id="@+id/dockEffects"
+                android:layout_width="64dp"
+                android:layout_height="match_parent"
+                android:text="✨\nEffects"
+                android:textColor="#ECEFF1"
+                android:textSize="10sp"
+                android:gravity="center" />
+
+            <TextView
+                android:id="@+id/dockAiEdit"
+                android:layout_width="72dp"
+                android:layout_height="46dp"
+                android:text="🤖\nAI Edit"
+                android:textColor="#00E5FF"
+                android:textStyle="bold"
+                android:textSize="10sp"
+                android:gravity="center"
+                android:background="#132A33"
+                android:layout_marginHorizontal="4dp" />
+
+            <TextView
+                android:id="@+id/dockVault"
+                android:layout_width="70dp"
+                android:layout_height="match_parent"
+                android:text="📦\nSFX गोदाम"
+                android:textColor="#CE93D8"
+                android:textSize="10sp"
+                android:gravity="center" />
+
+            <TextView
+                android:id="@+id/dockRatio"
+                android:layout_width="68dp"
+                android:layout_height="match_parent"
+                android:text="📐\nRatio"
+                android:textColor="#ECEFF1"
+                android:textSize="10sp"
+                android:gravity="center" />
+
+            <TextView
+                android:id="@+id/dockFilters"
+                android:layout_width="64dp"
+                android:layout_height="match_parent"
+                android:text="🎨\nFilters"
+                android:textColor="#ECEFF1"
+                android:textSize="10sp"
+                android:gravity="center" />
+
+            <TextView
+                android:id="@+id/dockSpeed"
+                android:layout_width="64dp"
+                android:layout_height="match_parent"
+                android:text="⏱️\nSpeed"
+                android:textColor="#ECEFF1"
+                android:textSize="10sp"
+                android:gravity="center" />
+        </LinearLayout>
+    </HorizontalScrollView>
+</LinearLayout>
