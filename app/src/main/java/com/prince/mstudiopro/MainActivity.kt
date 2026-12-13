@@ -22,12 +22,20 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
 
+    private lateinit var homeScreenContainer: LinearLayout
+    private lateinit var editorScreenContainer: LinearLayout
+    private lateinit var savedProjectsListContainer: LinearLayout
+    private lateinit var tvProjectCount: TextView
+    private lateinit var tvEditorProjectTitle: TextView
+
     private lateinit var videoView: VideoView
-    private lateinit var emptyPlaceholder: LinearLayout
     private lateinit var processingOverlay: LinearLayout
     private lateinit var tvStatusOverlay: TextView
     private lateinit var tvTimeDisplay: TextView
@@ -35,7 +43,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnResolutionTag: TextView
     private lateinit var tvMusicTrack: TextView
     private lateinit var tvVaultStatus: TextView
-    private lateinit var tvTimelineEmpty: TextView
     private lateinit var timelineTrackContainer: LinearLayout
     private lateinit var clipInspectorBar: LinearLayout
     private lateinit var tvSelectedClipLabel: TextView
@@ -46,39 +53,51 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvAttachedRefBadge: TextView
     private lateinit var etAiPrompt: EditText
 
-    private var rawMainVideoUri: Uri? = null
+    private var activeProject: SavedProject? = null
     private var currentPreviewUri: Uri? = null
-    private var selectedMusicUri: Uri? = null
     private val attachedRefUris = ArrayList<String>()
-    private var currentAspectRatio = "ORIGINAL"
-
-    private val interactiveClips = mutableListOf<EditClipPlan>()
     private var selectedClipIndex = -1
+
     private val availableEffects = listOf("none", "zoom_in", "shake", "flash", "zoom_shake", "dark_phonk")
     private val availableSpeeds = listOf(1.0f, 0.5f, 0.75f, 1.25f, 1.5f)
     private val availableRatios = listOf("ORIGINAL", "9:16", "16:9", "1:1")
-
     private val timerHandler = Handler(Looper.getMainLooper())
 
     private val pickMainVideo = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
-            rawMainVideoUri = uri
-            currentPreviewUri = uri
-            emptyPlaceholder.visibility = View.GONE
-            loadVideoIntoPlayer(uri)
-
-            interactiveClips.clear()
-            interactiveClips.add(EditClipPlan(0.0, 2.5, "none", 1.0f, "none", "", "Clip 1"))
-            selectedClipIndex = 0
-            refreshCapCutTimeline()
-            updateClipInspector()
+            try {
+                val copiedVideoPath = ProjectManager.copyMediaToProjectStorage(this, uri, "vid")
+                val id = "proj_${System.currentTimeMillis()}"
+                val title = "Project ${SimpleDateFormat("dd MMM HH:mm", Locale.US).format(Date())}"
+                val newProj = SavedProject(
+                    id = id,
+                    title = title,
+                    videoPath = copiedVideoPath,
+                    musicPath = null,
+                    aspectRatio = "ORIGINAL",
+                    updatedAt = System.currentTimeMillis(),
+                    clips = mutableListOf(EditClipPlan(0.0, 2.5, "none", 1.0f, "none", "", "Clip 1"))
+                )
+                ProjectManager.saveProject(this, newProj)
+                openProjectInEditor(newProj)
+            } catch (e: Exception) {
+                Toast.makeText(this, "Error loading video: ${e.message}", Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
     private val pickMusic = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        val proj = activeProject ?: return@registerForActivityResult
         if (uri != null) {
-            selectedMusicUri = uri
-            tvMusicTrack.text = "🎵 Audio Track Added ✔"
+            try {
+                val copiedMusicPath = ProjectManager.copyMediaToProjectStorage(this, uri, "bgm")
+                val updated = proj.copy(musicPath = copiedMusicPath, updatedAt = System.currentTimeMillis())
+                activeProject = updated
+                ProjectManager.saveProject(this, updated)
+                tvMusicTrack.text = "🎵  Audio Track Added ✔"
+            } catch (e: Exception) {
+                Toast.makeText(this, "Audio error: ${e.message}", Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
@@ -91,9 +110,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private val pickSfxForVault = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) {
-            askVaultSfxNameDialog(uri)
-        }
+        if (uri != null) askVaultSfxNameDialog(uri)
     }
 
     private val voiceRecognizerLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -122,8 +139,9 @@ class MainActivity : AppCompatActivity() {
                     }
                     if (!planJson.isNullOrEmpty()) {
                         loadClipsFromJson(planJson)
+                        autoSaveCurrentProject()
                     }
-                    Toast.makeText(this@MainActivity, "Exported to Gallery!", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@MainActivity, "Exported & Saved!", Toast.LENGTH_LONG).show()
                 }
                 "com.prince.mstudiopro.EDIT_ERROR" -> {
                     val err = intent.getStringExtra("ERROR_MSG") ?: "Error occurred"
@@ -140,28 +158,18 @@ class MainActivity : AppCompatActivity() {
         initViews()
         requestAppPermissions()
         setupListeners()
+        refreshHomeProjectsList()
         refreshVaultStatusText()
-        handleIncomingIntent(intent)
-    }
-
-    override fun onNewIntent(intent: Intent?) {
-        super.onNewIntent(intent)
-        if (intent != null) handleIncomingIntent(intent)
-    }
-
-    private fun handleIncomingIntent(intent: Intent) {
-        val resultUriStr = intent.getStringExtra("OPEN_RESULT_URI")
-        if (!resultUriStr.isNullOrEmpty()) {
-            val uri = Uri.parse(resultUriStr)
-            currentPreviewUri = uri
-            emptyPlaceholder.visibility = View.GONE
-            loadVideoIntoPlayer(uri)
-        }
     }
 
     private fun initViews() {
+        homeScreenContainer = findViewById(R.id.homeScreenContainer)
+        editorScreenContainer = findViewById(R.id.editorScreenContainer)
+        savedProjectsListContainer = findViewById(R.id.savedProjectsListContainer)
+        tvProjectCount = findViewById(R.id.tvProjectCount)
+        tvEditorProjectTitle = findViewById(R.id.tvEditorProjectTitle)
+
         videoView = findViewById(R.id.videoView)
-        emptyPlaceholder = findViewById(R.id.emptyPlaceholder)
         processingOverlay = findViewById(R.id.processingOverlay)
         tvStatusOverlay = findViewById(R.id.tvStatusOverlay)
         tvTimeDisplay = findViewById(R.id.tvTimeDisplay)
@@ -169,7 +177,6 @@ class MainActivity : AppCompatActivity() {
         btnResolutionTag = findViewById(R.id.btnResolutionTag)
         tvMusicTrack = findViewById(R.id.tvMusicTrack)
         tvVaultStatus = findViewById(R.id.tvVaultStatus)
-        tvTimelineEmpty = findViewById(R.id.tvTimelineEmpty)
         timelineTrackContainer = findViewById(R.id.timelineTrackContainer)
         clipInspectorBar = findViewById(R.id.clipInspectorBar)
         tvSelectedClipLabel = findViewById(R.id.tvSelectedClipLabel)
@@ -181,17 +188,123 @@ class MainActivity : AppCompatActivity() {
         etAiPrompt = findViewById(R.id.etAiPrompt)
     }
 
-    private fun setupListeners() {
-        emptyPlaceholder.setOnClickListener { pickMainVideo.launch("video/*") }
-        findViewById<TextView>(R.id.btnChangeVideo).setOnClickListener { pickMainVideo.launch("video/*") }
+    private fun refreshHomeProjectsList() {
+        val projects = ProjectManager.loadAllProjects(this)
+        tvProjectCount.text = "${projects.size} projects"
+        savedProjectsListContainer.removeAllViews()
+
+        if (projects.isEmpty()) {
+            val emptyTv = TextView(this).apply {
+                text = "No saved projects yet.\nTap '+ New project' above to start editing."
+                setTextColor(Color.parseColor("#607D8B"))
+                textSize = 13f
+                gravity = Gravity.CENTER
+                setPadding(0, 80, 0, 0)
+            }
+            savedProjectsListContainer.addView(emptyTv)
+            return
+        }
+
+        for (proj in projects) {
+            val row = LinearLayout(this).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = 14 }
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setBackgroundResource(R.drawable.bg_pill_button)
+                setPadding(16, 16, 16, 16)
+                setOnClickListener { openProjectInEditor(proj) }
+            }
+
+            val thumbView = ImageView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(120, 120)
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                setBackgroundColor(Color.parseColor("#1D2230"))
+                val bmp = ProjectManager.extractThumbnailAt(proj.videoPath, 0.2)
+                if (bmp != null) setImageBitmap(bmp)
+            }
+
+            val infoCol = LinearLayout(this).apply {
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginStart = 20
+                }
+                orientation = LinearLayout.VERTICAL
+            }
+
+            val titleTv = TextView(this).apply {
+                text = proj.title
+                setTextColor(Color.WHITE)
+                textSize = 14f
+                setTypeface(null, android.graphics.Typeface.BOLD)
+            }
+
+            val dateStr = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.US).format(Date(proj.updatedAt))
+            val subTv = TextView(this).apply {
+                text = "$dateStr  •  ${proj.clips.size} clips"
+                setTextColor(Color.parseColor("#90A4AE"))
+                textSize = 11f
+            }
+
+            infoCol.addView(titleTv)
+            infoCol.addView(subTv)
+
+            val delBtn = TextView(this).apply {
+                text = "🗑️"
+                textSize = 16f
+                setPadding(16, 16, 16, 16)
+                setOnClickListener {
+                    ProjectManager.deleteProject(this@MainActivity, proj.id)
+                    refreshHomeProjectsList()
+                }
+            }
+
+            row.addView(thumbView)
+            row.addView(infoCol)
+            row.addView(delBtn)
+            savedProjectsListContainer.addView(row)
+        }
+    }
+
+    private fun openProjectInEditor(project: SavedProject) {
+        activeProject = project
+        homeScreenContainer.visibility = View.GONE
+        editorScreenContainer.visibility = View.VISIBLE
+        tvEditorProjectTitle.text = project.title
+        tvMusicTrack.text = if (!project.musicPath.isNullOrEmpty()) "🎵  Audio Track Saved ✔" else "🎵  + Add audio"
+
+        val vidUri = Uri.fromFile(File(project.videoPath))
+        currentPreviewUri = vidUri
+        loadVideoIntoPlayer(vidUri)
+
+        selectedClipIndex = if (project.clips.isNotEmpty()) 0 else -1
+        refreshCapCutFilmstripTimeline()
+        updateClipInspector()
+    }
+
+    private fun autoSaveCurrentProject() {
+        val proj = activeProject ?: return
+        val updated = proj.copy(updatedAt = System.currentTimeMillis())
+        activeProject = updated
+        ProjectManager.saveProject(this, updated)
+    }
+        private fun setupListeners() {
+        // Home Screen Buttons
+        findViewById<LinearLayout>(R.id.btnCreateNewProject).setOnClickListener {
+            pickMainVideo.launch("video/*")
+        }
+        findViewById<TextView>(R.id.btnHomeApiKey).setOnClickListener { showApiKeyDialog() }
+        findViewById<TextView>(R.id.btnHomeVault).setOnClickListener { showSfxVaultDialog() }
+
+        // Editor Top Bar: X (Save & Return to Home Screen)
         findViewById<TextView>(R.id.btnCloseProject).setOnClickListener {
-            rawMainVideoUri = null
-            currentPreviewUri = null
-            interactiveClips.clear()
-            selectedClipIndex = -1
-            emptyPlaceholder.visibility = View.VISIBLE
-            refreshCapCutTimeline()
-            updateClipInspector()
+            autoSaveCurrentProject()
+            if (videoView.isPlaying) videoView.pause()
+            editorScreenContainer.visibility = View.GONE
+            homeScreenContainer.visibility = View.VISIBLE
+            refreshHomeProjectsList()
+            Toast.makeText(this, "Project Saved ✔", Toast.LENGTH_SHORT).show()
         }
 
         findViewById<TextView>(R.id.btnApiKey).setOnClickListener { showApiKeyDialog() }
@@ -199,7 +312,7 @@ class MainActivity : AppCompatActivity() {
             btnResolutionTag.text = if (btnResolutionTag.text.contains("1080P")) "720P ▾" else "1080P ▾"
         }
 
-        // Music & SFX Vault Strips
+        // Music & SFX Vault Tracks
         findViewById<LinearLayout>(R.id.btnSelectMusic).setOnClickListener { showAudioMenuDialog() }
         findViewById<LinearLayout>(R.id.btnOpenVaultStrip).setOnClickListener { showSfxVaultDialog() }
 
@@ -217,11 +330,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         // Export Button
-        findViewById<Button>(R.id.btnExport).setOnClickListener {
-            if (rawMainVideoUri == null || interactiveClips.isEmpty()) {
-                Toast.makeText(this, "Select a video first", Toast.LENGTH_SHORT).show()
-                return@setOnClickListener
-            }
+        findViewById<TextView>(R.id.btnExport).setOnClickListener {
             startEditingService(useManualPlan = true)
         }
 
@@ -230,9 +339,11 @@ class MainActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.dockAudio).setOnClickListener { showAudioMenuDialog() }
         findViewById<TextView>(R.id.dockEffects).setOnClickListener { cycleSelectedClipEffect() }
         findViewById<TextView>(R.id.dockFilters).setOnClickListener {
-            if (selectedClipIndex in interactiveClips.indices) {
-                interactiveClips[selectedClipIndex].effect = "dark_phonk"
-                refreshCapCutTimeline()
+            val clips = activeProject?.clips ?: return@setOnClickListener
+            if (selectedClipIndex in clips.indices) {
+                clips[selectedClipIndex].effect = "dark_phonk"
+                autoSaveCurrentProject()
+                refreshCapCutFilmstripTimeline()
                 updateClipInspector()
                 Toast.makeText(this, "Dark Phonk Filter Applied", Toast.LENGTH_SHORT).show()
             }
@@ -240,9 +351,12 @@ class MainActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.dockSpeed).setOnClickListener { cycleSelectedClipSpeed() }
         findViewById<TextView>(R.id.dockVault).setOnClickListener { showSfxVaultDialog() }
         findViewById<TextView>(R.id.dockRatio).setOnClickListener {
-            val nextIdx = (availableRatios.indexOf(currentAspectRatio) + 1) % availableRatios.size
-            currentAspectRatio = availableRatios[nextIdx]
-            Toast.makeText(this, "Aspect Ratio: $currentAspectRatio", Toast.LENGTH_SHORT).show()
+            val proj = activeProject ?: return@setOnClickListener
+            val nextIdx = (availableRatios.indexOf(proj.aspectRatio) + 1) % availableRatios.size
+            val newRatio = availableRatios[nextIdx]
+            activeProject = proj.copy(aspectRatio = newRatio)
+            autoSaveCurrentProject()
+            Toast.makeText(this, "Ratio: $newRatio", Toast.LENGTH_SHORT).show()
         }
 
         // Open / Close Gemini AI Director Panel
@@ -253,13 +367,9 @@ class MainActivity : AppCompatActivity() {
             geminiAiPanel.visibility = View.GONE
         }
 
-        // Gemini Chat Bar Controls: [+] Attach | [Mic] Voice | [Send]
-        findViewById<TextView>(R.id.btnAttachMedia).setOnClickListener {
-            pickRefMedia.launch("*/*")
-        }
-        findViewById<TextView>(R.id.btnVoiceMic).setOnClickListener {
-            startVoiceInput()
-        }
+        // Gemini Chat Bar: [+] Attach | [Mic] Voice | [Send]
+        findViewById<TextView>(R.id.btnAttachMedia).setOnClickListener { pickRefMedia.launch("*/*") }
+        findViewById<TextView>(R.id.btnVoiceMic).setOnClickListener { startVoiceInput() }
         findViewById<TextView>(R.id.btnSendToGemini).setOnClickListener {
             startEditingService(useManualPlan = false)
         }
@@ -269,10 +379,12 @@ class MainActivity : AppCompatActivity() {
         btnClipSpeed.setOnClickListener { cycleSelectedClipSpeed() }
         btnClipVaultSfx.setOnClickListener { assignVaultSfxToSelectedClip() }
         findViewById<TextView>(R.id.btnClipDelete).setOnClickListener {
-            if (selectedClipIndex in interactiveClips.indices) {
-                interactiveClips.removeAt(selectedClipIndex)
-                selectedClipIndex = if (interactiveClips.isNotEmpty()) 0 else -1
-                refreshCapCutTimeline()
+            val clips = activeProject?.clips ?: return@setOnClickListener
+            if (selectedClipIndex in clips.indices) {
+                clips.removeAt(selectedClipIndex)
+                selectedClipIndex = if (clips.isNotEmpty()) 0 else -1
+                autoSaveCurrentProject()
+                refreshCapCutFilmstripTimeline()
                 updateClipInspector()
             }
         }
@@ -286,78 +398,74 @@ class MainActivity : AppCompatActivity() {
                 putExtra(RecognizerIntent.EXTRA_PROMPT, "बोलो क्या एडिट करना है...")
             }
             voiceRecognizerLauncher.launch(intent)
-        } catch (e: Exception) {
-            Toast.makeText(this, "Voice input not supported on this device", Toast.LENGTH_SHORT).show()
+        } catch (_: Exception) {
+            Toast.makeText(this, "Voice input unavailable", Toast.LENGTH_SHORT).show()
         }
     }
 
     private fun splitAtCurrentPlayhead() {
-        if (rawMainVideoUri == null) {
-            Toast.makeText(this, "Load a video first", Toast.LENGTH_SHORT).show()
-            return
-        }
+        val clips = activeProject?.clips ?: return
         val currentSec = videoView.currentPosition / 1000.0
-        interactiveClips.add(EditClipPlan(currentSec, currentSec + 1.5, "zoom_shake", 1.0f, "none", "", "Split"))
-        selectedClipIndex = interactiveClips.lastIndex
-        refreshCapCutTimeline()
+        clips.add(EditClipPlan(currentSec, currentSec + 1.5, "zoom_shake", 1.0f, "none", "", "Split"))
+        selectedClipIndex = clips.lastIndex
+        autoSaveCurrentProject()
+        refreshCapCutFilmstripTimeline()
         updateClipInspector()
     }
 
     private fun cycleSelectedClipEffect() {
-        if (selectedClipIndex !in interactiveClips.indices) {
-            Toast.makeText(this, "Tap a clip on timeline first", Toast.LENGTH_SHORT).show()
-            return
-        }
-        val clip = interactiveClips[selectedClipIndex]
+        val clips = activeProject?.clips ?: return
+        if (selectedClipIndex !in clips.indices) return
+        val clip = clips[selectedClipIndex]
         val nextIdx = (availableEffects.indexOf(clip.effect) + 1) % availableEffects.size
         clip.effect = availableEffects[nextIdx]
-        refreshCapCutTimeline()
+        autoSaveCurrentProject()
+        refreshCapCutFilmstripTimeline()
         updateClipInspector()
     }
 
     private fun cycleSelectedClipSpeed() {
-        if (selectedClipIndex !in interactiveClips.indices) return
-        val clip = interactiveClips[selectedClipIndex]
+        val clips = activeProject?.clips ?: return
+        if (selectedClipIndex !in clips.indices) return
+        val clip = clips[selectedClipIndex]
         val nextIdx = (availableSpeeds.indexOf(clip.speed) + 1) % availableSpeeds.size
         clip.speed = availableSpeeds[nextIdx]
-        refreshCapCutTimeline()
+        autoSaveCurrentProject()
+        refreshCapCutFilmstripTimeline()
         updateClipInspector()
     }
 
     private fun assignVaultSfxToSelectedClip() {
-        if (selectedClipIndex !in interactiveClips.indices) return
+        val clips = activeProject?.clips ?: return
+        if (selectedClipIndex !in clips.indices) return
         val items = SfxVaultManager.getAllVaultItems(this)
         if (items.isEmpty()) {
-            Toast.makeText(this, "SFX गोदाम खाली है! पहले SFX डालें", Toast.LENGTH_SHORT).show()
             showSfxVaultDialog()
             return
         }
         val names = (listOf("None (Remove SFX)") + items.map { it.name }).toTypedArray()
         AlertDialog.Builder(this)
-            .setTitle("Select SFX from गोदाम (Vault)")
+            .setTitle("Select SFX from गोदाम")
             .setItems(names) { _, which ->
-                interactiveClips[selectedClipIndex].vaultSfxName = if (which == 0) "" else items[which - 1].name
-                refreshCapCutTimeline()
+                clips[selectedClipIndex].vaultSfxName = if (which == 0) "" else items[which - 1].name
+                autoSaveCurrentProject()
+                refreshCapCutFilmstripTimeline()
                 updateClipInspector()
             }
             .show()
     }
 
     private fun showAudioMenuDialog() {
-        val options = arrayOf(
-            "🎵 Pick Song / Phonk from Phone",
-            "🔍 Search Song Name (Find & Download)"
-        )
+        val options = arrayOf("🎵 Pick Song / Phonk from Phone", "🔍 Search Song Name")
         AlertDialog.Builder(this)
             .setTitle("Audio & BGM")
             .setItems(options) { _, which ->
                 if (which == 0) {
                     pickMusic.launch("audio/*")
                 } else {
-                    val input = EditText(this).apply { hint = "Song name or paste share link..." }
+                    val input = EditText(this).apply { hint = "Song name..." }
                     AlertDialog.Builder(this)
                         .setTitle("Song Finder")
-                        .setMessage("Enter song name or paste link to search MP3:")
                         .setView(input)
                         .setPositiveButton("Search") { _, _ ->
                             val q = Uri.encode("${input.text} mp3 audio")
@@ -377,50 +485,39 @@ class MainActivity : AppCompatActivity() {
         } else {
             items.map { "🔊 ${it.name}.mp3   (Tap to Delete)" }.toTypedArray()
         }
-
         AlertDialog.Builder(this)
-            .setTitle("📦 SFX गोदाम (Gemini Asset Vault)")
+            .setTitle("📦 SFX गोदाम (Vault)")
             .setItems(displayList) { _, which ->
                 if (items.isNotEmpty()) {
-                    val target = items[which].name
-                    SfxVaultManager.deleteVaultItem(this, target)
+                    SfxVaultManager.deleteVaultItem(this, items[which].name)
                     refreshVaultStatusText()
-                    Toast.makeText(this, "Removed $target from Vault", Toast.LENGTH_SHORT).show()
                 }
             }
-            .setPositiveButton("+ Add SFX to गोदाम") { _, _ ->
-                pickSfxForVault.launch("audio/*")
-            }
+            .setPositiveButton("+ Add SFX") { _, _ -> pickSfxForVault.launch("audio/*") }
             .setNegativeButton("Close", null)
             .show()
     }
 
     private fun askVaultSfxNameDialog(uri: Uri) {
-        val input = EditText(this).apply {
-            hint = "Name (e.g. punch, sharingan, whoosh, click)"
-            setPadding(40, 30, 40, 30)
-        }
+        val input = EditText(this).apply { hint = "e.g. punch, sharingan, whoosh" }
         AlertDialog.Builder(this)
             .setTitle("Name this SFX")
-            .setMessage("Gemini will pick it by this name when editing:")
             .setView(input)
-            .setPositiveButton("Save to गोदाम") { _, _ ->
+            .setPositiveButton("Save") { _, _ ->
                 val name = input.text.toString().trim().ifEmpty { "sfx_${System.currentTimeMillis() % 1000}" }
-                val saved = SfxVaultManager.saveSfxToVault(this, uri, name)
+                SfxVaultManager.saveSfxToVault(this, uri, name)
                 refreshVaultStatusText()
-                Toast.makeText(this, "Saved '${saved.name}' to गोदाम ✔", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("Cancel", null)
             .show()
     }
 
     private fun refreshVaultStatusText() {
-        val count = SfxVaultManager.getAllVaultItems(this).size
-        tvVaultStatus.text = if (count == 0) {
-            "📦 SFX गोदाम (Vault): Empty — Tap to add SFX"
+        val items = SfxVaultManager.getAllVaultItems(this)
+        tvVaultStatus.text = if (items.isEmpty()) {
+            "📦  SFX गोदाम (Empty — Tap to add)"
         } else {
-            val names = SfxVaultManager.getAllVaultItems(this).take(4).joinToString(", ") { it.name }
-            "📦 SFX गोदाम ($count Ready): $names"
+            "📦  SFX गोदाम (${items.size}): ${items.take(3).joinToString(", ") { it.name }}"
         }
     }
 
@@ -435,11 +532,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun loadClipsFromJson(jsonStr: String) {
-        interactiveClips.clear()
+        val clips = activeProject?.clips ?: return
+        clips.clear()
         val arr = JSONArray(jsonStr)
         for (i in 0 until arr.length()) {
             val o = arr.getJSONObject(i)
-            interactiveClips.add(
+            clips.add(
                 EditClipPlan(
                     startSec = o.getDouble("start"),
                     endSec = o.getDouble("end"),
@@ -450,54 +548,60 @@ class MainActivity : AppCompatActivity() {
                 )
             )
         }
-        selectedClipIndex = if (interactiveClips.isNotEmpty()) 0 else -1
-        refreshCapCutTimeline()
+        selectedClipIndex = if (clips.isNotEmpty()) 0 else -1
+        refreshCapCutFilmstripTimeline()
         updateClipInspector()
     }
 
-    private fun refreshCapCutTimeline() {
+    private fun refreshCapCutFilmstripTimeline() {
         timelineTrackContainer.removeAllViews()
-        if (interactiveClips.isEmpty()) {
-            timelineTrackContainer.addView(tvTimelineEmpty)
-            return
-        }
+        val proj = activeProject ?: return
+        val clips = proj.clips
 
-        interactiveClips.forEachIndexed { i, clip ->
+        clips.forEachIndexed { i, clip ->
             val isSelected = (i == selectedClipIndex)
-            val clipBox = LinearLayout(this).apply {
-                layoutParams = LinearLayout.LayoutParams(145, 50)
-                orientation = LinearLayout.VERTICAL
-                setBackgroundColor(if (isSelected) Color.parseColor("#004D59") else Color.parseColor("#1D2230"))
-                setPadding(10, 0, 10, 0)
-                gravity = Gravity.CENTER_VERTICAL
+            val clipFrame = FrameLayout(this).apply {
+                layoutParams = LinearLayout.LayoutParams(150, 56)
+                setBackgroundColor(if (isSelected) Color.WHITE else Color.parseColor("#2A3040"))
+                setPadding(if (isSelected) 3 else 1, if (isSelected) 3 else 1, if (isSelected) 3 else 1, if (isSelected) 3 else 1)
                 setOnClickListener {
                     selectedClipIndex = i
-                    refreshCapCutTimeline()
+                    refreshCapCutFilmstripTimeline()
                     updateClipInspector()
                 }
             }
 
-            val sfxTag = if (clip.vaultSfxName.isNotEmpty()) " 🔊${clip.vaultSfxName}" else ""
-            val topLine = TextView(this).apply {
-                text = String.format(Locale.US, "%.1f-%.1fs (%sx)", clip.startSec, clip.endSec, clip.speed)
-                setTextColor(Color.WHITE)
-                textSize = 10f
-                maxLines = 1
+            // Real Video Frame Thumbnail inside Timeline Strip
+            val thumbImg = ImageView(this).apply {
+                layoutParams = FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                )
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                val bmp = ProjectManager.extractThumbnailAt(proj.videoPath, clip.startSec)
+                if (bmp != null) setImageBitmap(bmp) else setBackgroundColor(Color.parseColor("#1D2230"))
             }
 
-            val botLine = TextView(this).apply {
-                text = "${clip.effect.uppercase(Locale.US)}$sfxTag"
-                setTextColor(if (isSelected) Color.parseColor("#00E5FF") else Color.parseColor("#FFD54F"))
+            val badgeOverlay = TextView(this).apply {
+                layoutParams = FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    Gravity.BOTTOM
+                )
+                setBackgroundColor(Color.parseColor("#99000000"))
+                val sfxBadge = if (clip.vaultSfxName.isNotEmpty()) " 🔊${clip.vaultSfxName}" else ""
+                text = " ${clip.speed}x • ${clip.effect}$sfxBadge"
+                setTextColor(Color.WHITE)
                 textSize = 9f
                 maxLines = 1
             }
 
-            clipBox.addView(topLine)
-            clipBox.addView(botLine)
-            timelineTrackContainer.addView(clipBox)
+            clipFrame.addView(thumbImg)
+            clipFrame.addView(badgeOverlay)
+            timelineTrackContainer.addView(clipFrame)
 
-            // CapCut white transition square between clips
-            if (i < interactiveClips.lastIndex) {
+            // CapCut White Transition Box between Clips
+            if (i < clips.lastIndex) {
                 val transBtn = TextView(this).apply {
                     layoutParams = LinearLayout.LayoutParams(22, 22).apply {
                         marginStart = 3
@@ -515,11 +619,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateClipInspector() {
-        if (selectedClipIndex !in interactiveClips.indices) {
+        val clips = activeProject?.clips
+        if (clips == null || selectedClipIndex !in clips.indices) {
             clipInspectorBar.visibility = View.GONE
             return
         }
-        val clip = interactiveClips[selectedClipIndex]
+        val clip = clips[selectedClipIndex]
         clipInspectorBar.visibility = View.VISIBLE
         tvSelectedClipLabel.text = "Clip #${selectedClipIndex + 1}"
         btnClipFx.text = "FX: ${clip.effect.uppercase(Locale.US)}"
@@ -528,39 +633,30 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startEditingService(useManualPlan: Boolean) {
-        val uri = rawMainVideoUri
-        if (uri == null) {
-            Toast.makeText(this, "Tap 'New project' to select a video first", Toast.LENGTH_SHORT).show()
-            return
-        }
-
+        val proj = activeProject ?: return
         val prefs = getSharedPreferences("m_studio_capcut_prefs", Context.MODE_PRIVATE)
         val apiKey = prefs.getString("gemini_api_key", "") ?: ""
         if (!useManualPlan && apiKey.isEmpty()) {
-            Toast.makeText(this, "Tap '🔑 Key' at top right first", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Tap '🔑 Key' first", Toast.LENGTH_LONG).show()
             showApiKeyDialog()
             return
         }
 
         val prompt = etAiPrompt.text.toString().trim().ifEmpty {
-            "High-energy Phonk beat-sync edit with fast millisecond cuts, zoom_shake, flash drops, and matching SFX from vault."
+            "High-energy beat-sync edit with fast cuts, zoom_shake, flash drops, and matching SFX from vault."
         }
 
         geminiAiPanel.visibility = View.GONE
         processingOverlay.visibility = View.VISIBLE
-        tvStatusOverlay.text = if (useManualPlan) {
-            "Exporting ${btnResolutionTag.text.toString().replace(" ▾", "")} Video..."
-        } else {
-            "Gemini AI Watching Video & Syncing Beats..."
-        }
+        tvStatusOverlay.text = if (useManualPlan) "Exporting Video..." else "Gemini AI Directing..."
 
         val serviceIntent = Intent(this, AutoEditService::class.java).apply {
-            putExtra("VIDEO_URI", uri.toString())
-            putExtra("MUSIC_URI", selectedMusicUri?.toString())
+            putExtra("VIDEO_PATH", proj.videoPath)
+            putExtra("MUSIC_PATH", proj.musicPath)
             putStringArrayListExtra("REF_URIS", attachedRefUris)
             putExtra("PROMPT", prompt)
             putExtra("API_KEY", apiKey)
-            putExtra("ASPECT_RATIO", currentAspectRatio)
+            putExtra("ASPECT_RATIO", proj.aspectRatio)
             if (useManualPlan) {
                 putExtra("MANUAL_PLAN_JSON", serializeCurrentClips())
             }
@@ -570,15 +666,15 @@ class MainActivity : AppCompatActivity() {
 
     private fun serializeCurrentClips(): String {
         val arr = JSONArray()
-        for (c in interactiveClips) {
+        val clips = activeProject?.clips ?: return "[]"
+        for (c in clips) {
             arr.put(JSONObject().apply {
                 put("start", c.startSec)
                 put("end", c.endSec)
                 put("effect", c.effect)
                 put("speed", c.speed)
                 put("vault_sfx", c.vaultSfxName)
-                put("reason",
-                     c.reason)
+                put("reason", c.reason)
             })
         }
         return arr.toString()
@@ -591,14 +687,12 @@ class MainActivity : AppCompatActivity() {
             setText(prefs.getString("gemini_api_key", ""))
             setPadding(40, 30, 40, 30)
         }
-
         AlertDialog.Builder(this)
             .setTitle("Gemini API Key")
-            .setMessage("Paste your free Google AI Studio key.")
             .setView(input)
             .setPositiveButton("Save") { _, _ ->
                 prefs.edit().putString("gemini_api_key", input.text.toString().trim()).apply()
-                Toast.makeText(this, "API Key Saved ✔", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Key Saved ✔", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("Cancel", null)
             .show()
@@ -618,9 +712,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun formatMs(ms: Int): String {
         val totalSec = ms / 1000
-        val min = totalSec / 60
-        val sec = totalSec % 60
-        return String.format(Locale.US, "%02d:%02d", min, sec)
+        return String.format(Locale.US, "%02d:%02d", totalSec / 60, totalSec % 60)
     }
 
     private fun requestAppPermissions() {
@@ -636,9 +728,7 @@ class MainActivity : AppCompatActivity() {
         val missing = perms.filter {
             ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
         }
-        if (missing.isNotEmpty()) {
-            requestPermissions(missing.toTypedArray(), 200)
-        }
+        if (missing.isNotEmpty()) requestPermissions(missing.toTypedArray(), 200)
     }
 
     override fun onResume() {
@@ -656,6 +746,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onPause() {
         super.onPause()
+        autoSaveCurrentProject()
         unregisterReceiver(editReceiver)
         timerHandler.removeCallbacksAndMessages(null)
     }
