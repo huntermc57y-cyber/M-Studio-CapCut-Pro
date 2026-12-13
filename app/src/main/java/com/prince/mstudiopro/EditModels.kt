@@ -14,3 +14,13 @@ data class VaultSfxItem(
     val name: String,
     val filePath: String
 )
+
+data class SavedProject(
+    val id: String,
+    val title: String,
+    val videoPath: String,
+    val musicPath: String?,
+    val aspectRatio: String,
+    val updatedAt: Long,
+    val clips: MutableList<EditClipPlan>
+)
