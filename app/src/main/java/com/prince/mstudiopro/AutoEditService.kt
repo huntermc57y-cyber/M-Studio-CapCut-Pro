@@ -205,12 +205,13 @@ class AutoEditService : Service() {
         prompt: String,
         apiKey: String
     ): String {
-        val modelsToTry = listOf(
+                val modelsToTry = listOf(
             "gemini-2.5-flash",
-            "gemini-2.0-flash",
-            "gemini-2.0-flash-lite",
-            "gemini-1.5-flash-latest"
+            "gemini-2.5-flash-lite",
+            "gemini-2.5-pro",
+            "gemini-3-flash-preview"
         )
+                
 
         val partsArray = JSONArray()
         partsArray.put(JSONObject().apply {
