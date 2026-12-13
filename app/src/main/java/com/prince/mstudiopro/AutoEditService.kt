@@ -47,21 +47,22 @@ class AutoEditService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val videoUriStr = intent?.getStringExtra("VIDEO_URI") ?: return START_NOT_STICKY
-        val musicUriStr = intent.getStringExtra("MUSIC_URI")
-        val refUriList = intent.getStringArrayListExtra("REF_URIS") ?: arrayListOf()
-        val userPrompt = intent.getStringExtra("PROMPT") ?: "High-energy beat-sync edit"
-        val apiKey = intent.getStringExtra("API_KEY") ?: ""
-        val manualPlanJson = intent.getStringExtra("MANUAL_PLAN_JSON")
-        val aspectRatio = intent.getStringExtra("ASPECT_RATIO") ?: "ORIGINAL"
+        val videoPath = intent?.getStringExtra("VIDEO_PATH") ?: return START_NOT_STICKY
+        val musicPath = intent?.getStringExtra("MUSIC_PATH")
+        val refUriList = intent?.getStringArrayListExtra("REF_URIS") ?: arrayListOf()
+        val userPrompt = intent?.getStringExtra("PROMPT") ?: "High-energy beat-sync edit"
+        val apiKey = intent?.getStringExtra("API_KEY") ?: ""
+        val manualPlanJson = intent?.getStringExtra("MANUAL_PLAN_JSON")
+        val aspectRatio = intent?.getStringExtra("ASPECT_RATIO") ?: "ORIGINAL"
 
         startForeground(101, buildProgressNotification("Preparing project..."))
 
         serviceScope.launch {
             try {
                 val workDir = File(cacheDir, "capcut_pro_${System.currentTimeMillis()}").apply { mkdirs() }
-                val rawVideoFile = copyUriToFile(Uri.parse(videoUriStr), File(workDir, "raw_input.mp4"))
-                val musicFile = musicUriStr?.let { copyUriToFile(Uri.parse(it), File(workDir, "bgm.mp3")) }
+                val rawVideoFile = File(videoPath)
+                if (!rawVideoFile.exists()) throw Exception("Project video file missing")
+                val musicFile = if (!musicPath.isNullOrEmpty() && File(musicPath).exists()) File(musicPath) else null
 
                 val vaultItems = SfxVaultManager.getAllVaultItems(this@AutoEditService)
                 val vaultNamesList = vaultItems.map { it.name }
@@ -165,14 +166,8 @@ class AutoEditService : Service() {
 
         val requestBody = MultipartBody.Builder()
             .setType("multipart/related".toMediaType())
-            .addPart(
-                Headers.headersOf("Content-Type", "application/json; charset=UTF-8"),
-                metadataJson.toRequestBody("application/json".toMediaType())
-            )
-            .addPart(
-                Headers.headersOf("Content-Type", mimeType),
-                file.asRequestBody(mimeType.toMediaType())
-            )
+            .addPart(metadataJson.toRequestBody("application/json; charset=UTF-8".toMediaType()))
+            .addPart(file.asRequestBody(mimeType.toMediaType()))
             .build()
 
         val request = Request.Builder().url(uploadUrl).post(requestBody).build()
@@ -202,8 +197,7 @@ class AutoEditService : Service() {
         }
         return fileUri
     }
-
-    private fun requestGeminiDirectorPlan(
+        private fun requestGeminiDirectorPlan(
         mainVideoUri: String,
         refMediaList: List<Pair<String, String>>,
         musicUri: String?,
@@ -469,11 +463,7 @@ class AutoEditService : Service() {
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                "M Studio Pro Editor",
-                NotificationManager.IMPORTANCE_HIGH
-            )
+            val channel = NotificationChannel(CHANNEL_ID, "M Studio Pro Editor", NotificationManager.IMPORTANCE_HIGH)
             val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             manager.createNotificationChannel(channel)
         }
@@ -500,15 +490,13 @@ class AutoEditService : Service() {
         val pendingIntent = PendingIntent.getActivity(
             this, 0, openIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
             .setContentTitle("Export Complete (1080P)")
-            .setContentText("Tap to preview or tap timeline clips to edit.")
+            .setContentText("Tap to preview or edit timeline.")
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
             .build()
-
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         manager.notify(102, notification)
     }
@@ -520,7 +508,6 @@ class AutoEditService : Service() {
             .setContentText(msg)
             .setAutoCancel(true)
             .build()
-
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         manager.notify(103, notification)
     }
